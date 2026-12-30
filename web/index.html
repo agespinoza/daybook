@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Daybook</title>
+    <meta name="description" content="An appointments API that cannot book the same time twice. Try to break it." />
+    <link rel="icon" href="logo.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="./"><img src="logo.svg" alt="" width="40" height="40" /><strong>Daybook</strong></a>
+      <a class="portfolio" href="https://agespinoza.com/" data-text="portfolio"></a>
+      <select id="language" data-label="language"></select>
+    </header>
+
+    <main>
+      <h1 data-text="title"></h1>
+      <p class="intro" data-text="intro"></p>
+
+      <div class="columns">
+        <section>
+          <div class="fields">
+            <label
+              ><span data-text="service"></span
+              ><select id="service"></select
+            ></label>
+            <label><span data-text="date"></span><input id="date" type="date" required /></label>
+          </div>
+          <h2 id="times-title" data-text="times"></h2>
+          <p class="note" data-text="zone"></p>
+          <div id="times" role="group" aria-labelledby="times-title"></div>
+          <div class="actions">
+            <button id="book" class="main" data-text="book" disabled></button>
+            <button id="race" data-text="race" disabled></button>
+          </div>
+          <p id="message" role="status"></p>
+
+          <h2 data-text="mine"></h2>
+          <ul id="mine"></ul>
+        </section>
+
+        <section>
+          <h2 data-text="traffic"></h2>
+          <p class="note" data-text="trafficNote"></p>
+          <pre id="traffic" tabindex="0"></pre>
+        </section>
+      </div>
+      <p class="note" data-text="note"></p>
+    </main>
+
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
