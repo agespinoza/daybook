@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "daybook",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "daybook.agespinoza.com", "custom_domain": true }],
+  // Cloudflare serves the page by itself. Only the API runs code.
+  "assets": { "directory": "web", "run_worker_first": ["/api/*"] },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "daybook",
+      "database_id": "81a22c94-5e43-4131-aec6-a181dd05c8a3",
+      "migrations_dir": "migrations",
+    },
+  ],
+  // Per visitor and minute. The page's ten simultaneous requests count too.
+  "ratelimits": [{ "name": "LIMITER", "namespace_id": "3601", "simple": { "limit": 120, "period": 60 } }],
+  "triggers": { "crons": ["0 8 * * *"] },
+  "secrets": { "required": ["CODE_SECRET"] },
+  "observability": { "enabled": true },
+}
