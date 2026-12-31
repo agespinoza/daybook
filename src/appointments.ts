@@ -38,7 +38,13 @@ export async function openings(db: D1Database, service: Service, date: string, n
   const day = blocksBetween(first, last + service.minutes * MINUTE);
   const [mechanics, taken] = await db.batch<{ id: number; mechanic_id: number; block: number }>([
     db.prepare("SELECT id FROM mechanics"),
-    db.prepare("SELECT mechanic_id, block FROM taken_blocks WHERE block BETWEEN ? AND ?").bind(day[0], day.at(-1)),
+    // Without the mechanic, the database cannot use the primary key and reads the whole table.
+    db
+      .prepare(
+        `SELECT mechanic_id, block FROM taken_blocks
+         WHERE mechanic_id IN (SELECT id FROM mechanics) AND block BETWEEN ? AND ?`,
+      )
+      .bind(day[0], day.at(-1)),
   ]);
   const takenBlocks = new Set(taken!.results.map((row) => `${row.mechanic_id}:${row.block}`));
 
