@@ -113,6 +113,31 @@ This branch is not deployed yet. It will run on Cloudflare Workers and reach Pos
 - **A wrong code gets the same answer as a wrong id**, so nobody can discover which ids exist.
 - **No personal data.** The demo is public, so it does not ask for names or contact details.
 
+## Is PostgreSQL faster?
+
+Not by itself. In all three, 20 people who wanted the same time at once always got exactly two bookings. Medians in
+milliseconds:
+
+|                                                    | D1, on Workers | PostgreSQL, on Workers | PostgreSQL, on Node.js |
+| -------------------------------------------------- | -------------- | ---------------------- | ---------------------- |
+| Book                                               | 4.2            | 9.2                    | 2.7                    |
+| See the openings                                   | 3.2            | 8.2                    | 1.7                    |
+| Cancel                                             | 2.6            | 6.8                    | 1.1                    |
+| Openings per second, 20 people                     | 634            | 407                    | 1,297                  |
+| See the openings, with 100,000 old appointments    | 7.6            | 8.0                    | 1.6                    |
+| Openings per second, with 100,000 old appointments | 195            | 409                    | 1,323                  |
+
+- **The connection costs more than the query.** Opening one took about 2.7 ms, and a simple query 0.3 ms. On Workers,
+  each request opens its own. On Node.js, ten are shared.
+- **The D1 version slows down as appointments pile up.** Its query for the openings does not name the mechanic, so it
+  reads the whole table of blocks. That is a mistake in the query, not a limit of D1. The demo hides it, because it
+  deletes everything each night.
+
+What these numbers do not say: everything ran on one laptop (Apple M5 Pro, 30 December 2026), with Workers simulated by
+`wrangler dev`. There is no network between the API and the database, and no Hyperdrive, which keeps connections open.
+Booking takes five queries in both versions, so a distant database would cost more than any difference here. The last
+column also changes the runtime, so it does not compare only the databases. To repeat it, see `test/measure.mjs`.
+
 ## Known limits
 
 - In Docker, the limit of requests is counted in memory, so two copies of the API would count apart.

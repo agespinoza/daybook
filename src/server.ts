@@ -5,7 +5,7 @@ import { api } from "./api";
 import { pooled } from "./database";
 
 /** Runs the API and the page on Node.js, which is what the Docker image does. */
-const REQUESTS_PER_MINUTE = 120;
+const REQUESTS_PER_MINUTE = Number(process.env.REQUESTS_PER_MINUTE ?? 120);
 
 const required = (name: string): string => {
   const value = process.env[name];
