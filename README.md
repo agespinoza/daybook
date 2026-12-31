@@ -31,16 +31,17 @@ WHERE (cancelled_at IS NULL)
 To book, the code does not ask whether the time is free. It tries to save the appointment with the
 first mechanic, and if the database refuses it, with the next one. If nobody is left, it answers `409`.
 
-| File                   | What it does                                               |
-| ---------------------- | ---------------------------------------------------------- |
-| `src/appointments.ts`  | Books, cancels and finds free times. Start here.           |
-| `postgres/migrations/` | The tables and their rules                                 |
-| `src/database.ts`      | Opens and closes the connection                            |
-| `src/schedule.ts`      | Opening hours and start times                              |
-| `src/time.ts`          | Local time to UTC, also on the days when the clocks change |
-| `src/code.ts`          | The private code of each appointment                       |
-| `src/index.ts`         | Routes, checks of the input and errors                     |
-| `web/`                 | The page, in seven languages, without a framework          |
+| File                             | What it does                                               |
+| -------------------------------- | ---------------------------------------------------------- |
+| `src/appointments.ts`            | Books, cancels and finds free times. Start here.           |
+| `postgres/migrations/`           | The tables and their rules                                 |
+| `src/database.ts`                | Opens and closes the connection                            |
+| `src/schedule.ts`                | Opening hours and start times                              |
+| `src/time.ts`                    | Local time to UTC, also on the days when the clocks change |
+| `src/code.ts`                    | The private code of each appointment                       |
+| `src/api.ts`                     | Routes, checks of the input and errors                     |
+| `src/worker.ts`, `src/server.ts` | Start the API on Cloudflare Workers and on Node.js         |
+| `web/`                           | The page, in seven languages, without a framework          |
 
 ## The API
 
@@ -66,14 +67,22 @@ like `{"error": {"code": "taken", "message": "..."}}`.
 
 ## Run it
 
-You need Node.js 22 or newer, and Docker for PostgreSQL.
+With [Docker](https://www.docker.com/), one command starts PostgreSQL, the API and the page at
+http://localhost:8787:
+
+```sh
+docker compose up --build
+```
+
+To work on the code, you also need Node.js 22 or newer:
 
 ```sh
 npm install
 cp .dev.vars.example .dev.vars
-npm run dev        # starts PostgreSQL 18 and the API: http://localhost:8787
+npm run dev        # the API as on Cloudflare, at the same address (first: docker compose stop api)
 npm test           # the API, against PostgreSQL (first: npm run db)
 npm run db:test    # what the database refuses by itself, also with 20 clients at once
+npm run test:race  # 20 people book the same time over HTTP, in the copy that is running
 npm run check      # types and formatting
 npm run db:reset   # deletes the local data and starts again
 ```
@@ -94,6 +103,9 @@ This branch is not deployed yet. It will run on Cloudflare Workers and reach Pos
   cannot declare "these ranges must not overlap". PostgreSQL can, so that table is gone.
 - **`ON CONFLICT DO NOTHING` instead of catching an error.** A refused appointment is a normal answer
   here. In a test with 20 clients, plain inserts also deadlocked now and then.
+- **The same API on Workers and on Node.js.** `api.ts` does not know where it runs. Each place brings
+  its own connections, secret and limit of requests. Workers open a connection per request, and
+  Node.js shares ten.
 - **A repeated request books once.** If the connection drops, the client cannot know whether the
   booking was saved. It can send the same request with the same key and get the same reply.
 - **Codes are computed, not stored.** Each is an HMAC of the appointment's id. A leaked database would
@@ -103,6 +115,8 @@ This branch is not deployed yet. It will run on Cloudflare Workers and reach Pos
 
 ## Known limits
 
+- In Docker, the limit of requests is counted in memory, so two copies of the API would count apart.
+  Bookings are still safe, because the database decides.
 - The opening hours are in the code. A real workshop would edit them, and would need holidays.
 - Mechanics are tried in order, so the first one gets more work.
 - There is no way to move an appointment. You cancel it and book another.

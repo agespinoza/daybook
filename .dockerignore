@@ -1,0 +1,6 @@
+# Nothing goes into the image except these.
+*
+!package.json
+!package-lock.json
+!src
+!web

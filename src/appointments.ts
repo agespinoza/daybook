@@ -1,4 +1,4 @@
-import type { Client } from "pg";
+import type { ClientBase } from "pg";
 import { isStartTime, startTimes } from "./schedule";
 
 const MINUTE = 60_000;
@@ -25,18 +25,18 @@ export interface Opening {
 export type Booking =
   { result: "booked" | "repeated"; appointment: Appointment } | { result: "taken" | "not-offered" | "key-reused" };
 
-export async function listServices(db: Client): Promise<Service[]> {
+export async function listServices(db: ClientBase): Promise<Service[]> {
   const { rows } = await db.query<Service>("SELECT id, minutes FROM services ORDER BY minutes");
   return rows;
 }
 
-export async function findService(db: Client, id: string): Promise<Service | null> {
+export async function findService(db: ClientBase, id: string): Promise<Service | null> {
   const { rows } = await db.query<Service>("SELECT id, minutes FROM services WHERE id = $1", [id]);
   return rows[0] ?? null;
 }
 
 /** The start times that still have a free mechanic, with how many are free. */
-export async function openings(db: Client, service: Service, date: string, now: number): Promise<Opening[]> {
+export async function openings(db: ClientBase, service: Service, date: string, now: number): Promise<Opening[]> {
   const starts = startTimes(date, service.minutes, now).map((start) => new Date(start));
   // The overlap is written as in the rule that protects the table, so both always agree.
   const { rows } = await db.query<Opening>(
@@ -60,7 +60,7 @@ export async function openings(db: Client, service: Service, date: string, now: 
  * question and the booking. It tries to save the appointment, and the database says no if it overlaps.
  */
 export async function book(
-  db: Client,
+  db: ClientBase,
   service: Service,
   start: number,
   requestKey: string,
@@ -89,7 +89,7 @@ export async function book(
 }
 
 /** What an earlier request with the same key did, or null if there was none. */
-async function repeated(db: Client, service: Service, start: number, requestKey: string): Promise<Booking | null> {
+async function repeated(db: ClientBase, service: Service, start: number, requestKey: string): Promise<Booking | null> {
   const { rows } = await db.query<{ id: string }>("SELECT id FROM appointments WHERE request_key = $1", [requestKey]);
   if (!rows[0]) return null;
   const appointment = (await findAppointment(db, rows[0].id))!;
@@ -97,7 +97,7 @@ async function repeated(db: Client, service: Service, start: number, requestKey:
   return same ? { result: "repeated", appointment } : { result: "key-reused" };
 }
 
-export async function findAppointment(db: Client, id: string): Promise<Appointment | null> {
+export async function findAppointment(db: ClientBase, id: string): Promise<Appointment | null> {
   const { rows } = await db.query<Appointment>(
     `SELECT a.id, a.service_id AS service, m.name AS mechanic,
             a.starts_at AS "startsAt", a.ends_at AS "endsAt", a.cancelled_at AS "cancelledAt"
@@ -109,7 +109,7 @@ export async function findAppointment(db: Client, id: string): Promise<Appointme
 }
 
 /** Cancel, which frees the time. Cancelling twice changes nothing the second time. */
-export async function cancel(db: Client, id: string, now: number): Promise<void> {
+export async function cancel(db: ClientBase, id: string, now: number): Promise<void> {
   await db.query("UPDATE appointments SET cancelled_at = $1 WHERE id = $2 AND cancelled_at IS NULL", [
     new Date(now),
     id,

@@ -1,13 +1,13 @@
 import { env } from "cloudflare:test";
 import { beforeEach, expect, test, vi } from "vitest";
-import { withDatabase } from "../src/database";
-import worker from "../src/index";
+import { connectOnce } from "../src/database";
+import worker from "../src/worker";
 
 const NOW = new Date("2027-01-08T12:00:00Z");
 const NINE = "2027-01-11T14:00:00.000Z"; // Monday, 9:00 in New York
 
 const sql = (text: string, values: unknown[] = []) =>
-  withDatabase(env.DB.connectionString, (db) => db.query(text, values));
+  connectOnce(env.DB.connectionString)((db) => db.query(text, values));
 
 beforeEach(async () => {
   vi.setSystemTime(NOW);
