@@ -8,7 +8,10 @@
   "scripts": {
     "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
     "check": "tsc && prettier --check .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db": "docker compose up --detach --wait",
+    "db:test": "docker compose exec -T db psql --username daybook --quiet --output /dev/null --file /test.sql",
+    "db:reset": "docker compose down --volumes && npm run db"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.2",

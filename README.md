@@ -76,6 +76,16 @@ npm test           # runs against a real local database
 npm run check      # types and formatting
 ```
 
+### PostgreSQL, in progress
+
+Daybook is moving from D1 to PostgreSQL. The API does not use it yet. With Docker running:
+
+```sh
+npm run db         # starts PostgreSQL 18 with the tables, only for this computer
+npm run db:test    # checks what the database refuses by itself
+npm run db:reset   # deletes the local data and starts again
+```
+
 ## Deploy
 
 It runs on Cloudflare Workers with a D1 database. For your own copy, run `npx wrangler d1 create
