@@ -9,8 +9,9 @@ It is the calendar of an invented bicycle workshop with two mechanics. TypeScrip
 two runtime libraries: [Hono](https://hono.dev/) for the routes and
 [node-postgres](https://node-postgres.com/) for the database.
 
-> This branch moves Daybook from D1 (SQLite) to PostgreSQL. The live site still runs the D1 version,
-> which is in `main`.
+> This branch moves Daybook from D1 (SQLite) to PostgreSQL. You can try it at a
+> [test address](https://daybook-postgres.daily-data-lab.workers.dev). The live site stays on the D1 version, which is in
+> `main`: [the measurements](#over-the-internet) explain why.
 
 ## The problem
 
@@ -91,9 +92,10 @@ The tests make their own databases and delete them, so they never touch the loca
 
 ## Deploy
 
-This branch is not deployed yet. It will run on Cloudflare Workers and reach PostgreSQL through
-[Hyperdrive](https://developers.cloudflare.com/hyperdrive/). Until then, the Hyperdrive id in
-`wrangler.jsonc` is a placeholder.
+The test address runs on Cloudflare Workers and reaches PostgreSQL, hosted by [Neon](https://neon.com/), through
+[Hyperdrive](https://developers.cloudflare.com/hyperdrive/). Its settings are in `env.test`, in `wrangler.jsonc`. To
+publish your own copy, run `postgres/migrations/` in your database, put your Hyperdrive id there, and run
+`npx wrangler deploy --env test --secrets-file <file>`, with a long random `CODE_SECRET` in the file. The id at the top of `wrangler.jsonc` is a placeholder.
 
 ## Decisions
 
@@ -138,6 +140,28 @@ What these numbers do not say: everything ran on one laptop (Apple M5 Pro, 30 De
 `wrangler dev`. There is no network between the API and the database, and no Hyperdrive, which keeps connections open.
 Booking takes five queries in both versions, so a distant database would cost more than any difference here. The last
 column also changes the runtime, so it does not compare only the databases. To repeat it, see `test/measure.mjs`.
+
+### Over the internet
+
+The same day, from the same laptop: the live site against the test address. Medians of 25 tries, in milliseconds:
+
+|                              | D1, live site | PostgreSQL, test address |
+| ---------------------------- | ------------- | ------------------------ |
+| The page, without a database | 61            | 61                       |
+| See the openings             | 78            | 119                      |
+| Book                         | 133           | 139                      |
+| Cancel                       | 109           | 130                      |
+
+- **The live site stays on D1.** PostgreSQL was a little slower here, and it adds another service that can fail. It would
+  be worth it for several servers, for complex queries, or to keep the rule about overlaps in one line.
+- **The code runs next to the database,** not next to the visitor. The visitor makes one trip, and a booking makes five
+  to the database.
+- **Hyperdrive's cache is off.** It can repeat an answer for a minute, so it would offer times that are already taken.
+- **The first visit after a rest is slow:** 1.8 seconds in the one time I measured, against 0.3. Neon's free plan stops
+  the database after five minutes without use.
+- **The rule holds.** 20 people asked for the same time, in five separate races: always two bookings and 18 refusals.
+
+One laptop and one place, so these numbers compare the two copies and do not predict what other visitors will see.
 
 ## Known limits
 
