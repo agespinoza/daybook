@@ -8,7 +8,7 @@ CREATE TABLE mechanics (
   name text NOT NULL
 );
 
--- Nothing here stops two appointments from overlapping yet. That rule comes in the next migration.
+-- The next migration stops two appointments from overlapping.
 CREATE TABLE appointments (
   id           uuid PRIMARY KEY,
   request_key  uuid NOT NULL UNIQUE, -- the Idempotency-Key header: one request, one appointment

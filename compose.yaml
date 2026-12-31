@@ -11,7 +11,7 @@ services:
       - data:/var/lib/postgresql
       # These files run once, in order, when the database is created. After changing one: npm run db:reset
       - ./postgres/migrations:/docker-entrypoint-initdb.d:ro
-      - ./postgres/test.sql:/test.sql:ro
+      - ./postgres/test:/test:ro
     healthcheck:
       # While it runs the files above, PostgreSQL does not answer on this address. So "healthy" means that the tables exist.
       test: pg_isready --host 127.0.0.1 --username daybook

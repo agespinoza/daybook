@@ -78,11 +78,20 @@ npm run check      # types and formatting
 
 ### PostgreSQL, in progress
 
-Daybook is moving from D1 to PostgreSQL. The API does not use it yet. With Docker running:
+Daybook is moving from D1 to PostgreSQL. The API does not use it yet.
+
+PostgreSQL can say "these times must not overlap" directly, so the blocks of 15 minutes are not needed there:
+
+```sql
+EXCLUDE USING gist (mechanic_id WITH =, tstzrange(starts_at, ends_at) WITH &&)
+WHERE (cancelled_at IS NULL)
+```
+
+With Docker running:
 
 ```sh
 npm run db         # starts PostgreSQL 18 with the tables, only for this computer
-npm run db:test    # checks what the database refuses by itself
+npm run db:test    # checks what the database refuses by itself, also with 20 clients at once
 npm run db:reset   # deletes the local data and starts again
 ```
 

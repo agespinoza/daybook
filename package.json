@@ -10,7 +10,7 @@
     "check": "tsc && prettier --check .",
     "test": "vitest run",
     "db": "docker compose up --detach --wait",
-    "db:test": "docker compose exec -T db psql --username daybook --quiet --output /dev/null --file /test.sql",
+    "db:test": "docker compose exec -T db sh /test/run.sh",
     "db:reset": "docker compose down --volumes && npm run db"
   },
   "devDependencies": {
