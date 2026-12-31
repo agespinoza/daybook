@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { blocksBetween, isDate, isStartTime, startTimes } from "../src/schedule";
+import { isDate, isStartTime, startTimes } from "../src/schedule";
 
 const MONDAY = "2027-01-11";
 const now = Date.parse("2027-01-08T12:00:00Z");
@@ -28,10 +28,6 @@ test("a start time must be exactly one of those on offer", () => {
   expect(isStartTime(at("14:15"), 30, now)).toBe(false);
   expect(isStartTime(at("14:30") + 1, 30, now)).toBe(false);
   expect(isStartTime(at("13:30"), 30, now)).toBe(false);
-});
-
-test("a job takes every 15-minute block it touches", () => {
-  expect(blocksBetween(at("14:00"), at("14:45"))).toHaveLength(3);
 });
 
 test("dates must exist", () => {

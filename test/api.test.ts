@@ -1,14 +1,17 @@
-import { applyD1Migrations, env } from "cloudflare:test";
-import { beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { env } from "cloudflare:test";
+import { beforeEach, expect, test, vi } from "vitest";
+import { withDatabase } from "../src/database";
 import worker from "../src/index";
 
 const NOW = new Date("2027-01-08T12:00:00Z");
 const NINE = "2027-01-11T14:00:00.000Z"; // Monday, 9:00 in New York
 
-beforeAll(() => applyD1Migrations(env.DB, env.MIGRATIONS));
+const sql = (text: string, values: unknown[] = []) =>
+  withDatabase(env.DB.connectionString, (db) => db.query(text, values));
+
 beforeEach(async () => {
   vi.setSystemTime(NOW);
-  await env.DB.prepare("DELETE FROM appointments").run();
+  await sql("DELETE FROM appointments");
 });
 
 interface Reply {
@@ -41,7 +44,7 @@ const freeAt = async (service: string, start: string) => {
   return body.openings.find((opening: { start: string }) => opening.start === start)?.freeMechanics ?? 0;
 };
 
-const count = (table: string) => env.DB.prepare(`SELECT count(*) AS n FROM ${table}`).first<number>("n");
+const saved = async () => (await sql("SELECT FROM appointments")).rowCount;
 
 test("book, look it up, cancel, and the time is free again", async () => {
   expect(await freeAt("tune-up", NINE)).toBe(2);
@@ -66,7 +69,7 @@ test("twenty requests at once for one time: only as many bookings as mechanics",
   expect(booked).toHaveLength(2);
   expect(new Set(booked.map((reply) => reply.body.mechanic)).size).toBe(2);
   expect(replies.filter((reply) => reply.status === 409)).toHaveLength(18);
-  expect(await count("appointments")).toBe(2); // a rejected request leaves nothing behind
+  expect(await saved()).toBe(2); // a rejected request leaves nothing behind
 });
 
 test("jobs that overlap only in part are rejected too", async () => {
@@ -78,10 +81,9 @@ test("jobs that overlap only in part are rejected too", async () => {
 
 test("the database refuses an overlap even without the API", async () => {
   const { body } = await book("flat-tire", NINE);
-  const copy = env.DB.prepare(
-    "INSERT INTO taken_blocks SELECT mechanic_id, block, appointment_id FROM taken_blocks WHERE appointment_id = ?",
-  );
-  await expect(copy.bind(body.id).run()).rejects.toThrow("UNIQUE constraint failed");
+  const copy = `INSERT INTO appointments
+    SELECT gen_random_uuid(), gen_random_uuid(), service_id, mechanic_id, starts_at, ends_at FROM appointments WHERE id = $1`;
+  await expect(sql(copy, [body.id])).rejects.toThrow("one_job_at_a_time");
 });
 
 test("repeating a request, even at the same moment, books once and gives the same reply", async () => {
@@ -89,7 +91,7 @@ test("repeating a request, even at the same moment, books once and gives the sam
   const replies = await Promise.all([1, 2, 3, 4, 5].map(() => book("flat-tire", NINE, key)));
   expect(replies.map((reply) => reply.status).sort()).toEqual([200, 200, 200, 200, 201]);
   expect(new Set(replies.map((reply) => JSON.stringify(reply.body))).size).toBe(1);
-  expect(await count("appointments")).toBe(1);
+  expect(await saved()).toBe(1);
 });
 
 test("a key cannot be used again for another request", async () => {
@@ -129,6 +131,13 @@ test("without the right code, an appointment looks like one that does not exist"
 test.each([
   ["no key", { service: "brakes", start: NINE }, {}, 400, "bad-key"],
   ["unknown service", { service: "paint", start: NINE }, undefined, 400, "bad-service"],
+  [
+    "service with a character that PostgreSQL cannot store",
+    { service: "\0", start: NINE },
+    undefined,
+    400,
+    "bad-service",
+  ],
   ["start without a zone", { service: "brakes", start: "2027-01-11T14:00:00" }, undefined, 400, "bad-start"],
   ["start that is not a time", { service: "brakes", start: "2027-99-99T14:00:00Z" }, undefined, 400, "bad-start"],
   ["closed", { service: "brakes", start: "2027-01-10T15:00:00Z" }, undefined, 422, "not-offered"],
@@ -138,7 +147,7 @@ test.each([
 ])("bad request: %s", async (_name, body, headers, status, code) => {
   const reply = await send("POST", "/appointments", body, headers ?? { "Idempotency-Key": crypto.randomUUID() });
   expect([reply.status, reply.body.error.code]).toEqual([status, code]);
-  expect(await count("appointments")).toBe(0);
+  expect(await saved()).toBe(0);
 });
 
 test("bad dates and unknown paths", async () => {
@@ -149,7 +158,8 @@ test("bad dates and unknown paths", async () => {
 test("the nightly reset frees every time", async () => {
   await book("flat-tire", NINE);
   await worker.scheduled({} as ScheduledController, env);
-  expect([await count("appointments"), await count("taken_blocks")]).toEqual([0, 0]);
+  expect(await saved()).toBe(0);
+  expect(await freeAt("flat-tire", NINE)).toBe(2);
 });
 
 test("over the limit, nobody can book, but anyone can still cancel", async () => {

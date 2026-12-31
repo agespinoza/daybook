@@ -1,14 +1,17 @@
 import { Hono, type Context } from "hono";
+import type { Client } from "pg";
 import * as appointments from "./appointments";
 import type { Appointment } from "./appointments";
 import { codeFor, isCode } from "./code";
+import { withDatabase } from "./database";
 import { DAYS_AHEAD, isDate, ZONE } from "./schedule";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const SERVICE_ID = /^[a-z-]{1,40}$/;
 const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?Z$/;
 const MAX_BODY_BYTES = 1000;
 
-type App = { Bindings: Env };
+type App = { Bindings: Env; Variables: { db: Client } };
 
 class ApiError extends Error {
   constructor(
@@ -38,17 +41,24 @@ app.use(async (c, next) => {
   await next();
 });
 
+app.use((c, next) =>
+  withDatabase(c.env.DB.connectionString, (db) => {
+    c.set("db", db);
+    return next();
+  }),
+);
+
 app.get("/services", async (c) =>
-  c.json({ timeZone: ZONE, daysAhead: DAYS_AHEAD, services: await appointments.listServices(c.env.DB) }),
+  c.json({ timeZone: ZONE, daysAhead: DAYS_AHEAD, services: await appointments.listServices(c.var.db) }),
 );
 
 app.get("/openings", async (c) => {
   const service = await requireService(c, c.req.query("service"));
   const date = c.req.query("date") ?? "";
   if (!isDate(date)) throw new ApiError(400, "bad-date", "date must be a real date written as YYYY-MM-DD.");
-  const openings = await appointments.openings(c.env.DB, service, date, Date.now());
+  const openings = await appointments.openings(c.var.db, service, date, Date.now());
   return c.json({
-    openings: openings.map(({ start, freeMechanics }) => ({ start: iso(start), freeMechanics })),
+    openings: openings.map(({ start, freeMechanics }) => ({ start: start.toISOString(), freeMechanics })),
   });
 });
 
@@ -62,7 +72,7 @@ app.post("/appointments", async (c) => {
   }
 
   const booking = await appointments.book(
-    c.env.DB,
+    c.var.db,
     service,
     Date.parse(body.start),
     requestKey.toLowerCase(),
@@ -86,15 +96,15 @@ app.get("/appointments/:id", async (c) => c.json(present(await requireAppointmen
 
 app.delete("/appointments/:id", async (c) => {
   const { id, startsAt, cancelledAt } = await requireAppointment(c, c.req.param("id"));
-  if (cancelledAt === null && startsAt <= Date.now()) {
+  if (cancelledAt === null && startsAt.getTime() <= Date.now()) {
     throw new ApiError(409, "already-started", "An appointment that has started cannot be cancelled.");
   }
-  await appointments.cancel(c.env.DB, id, Date.now());
-  return c.json(present((await appointments.findAppointment(c.env.DB, id))!));
+  await appointments.cancel(c.var.db, id, Date.now());
+  return c.json(present((await appointments.findAppointment(c.var.db, id))!));
 });
 
 async function requireService(c: Context<App>, id: unknown) {
-  const service = typeof id === "string" ? await appointments.findService(c.env.DB, id) : null;
+  const service = typeof id === "string" && SERVICE_ID.test(id) ? await appointments.findService(c.var.db, id) : null;
   if (!service) throw new ApiError(400, "bad-service", "service must be one of the ids in /api/services.");
   return service;
 }
@@ -103,7 +113,7 @@ async function requireService(c: Context<App>, id: unknown) {
 async function requireAppointment(c: Context<App>, id: string): Promise<Appointment> {
   const code = (c.req.header("Authorization") ?? "").replace(/^Bearer /, "");
   const appointment = (await isCode(code, id, c.env.CODE_SECRET))
-    ? await appointments.findAppointment(c.env.DB, id)
+    ? await appointments.findAppointment(c.var.db, id)
     : null;
   if (!appointment) throw new ApiError(404, "not-found", "No appointment has that id and code.");
   return appointment;
@@ -121,21 +131,19 @@ async function readBody(c: Context<App>): Promise<Record<string, unknown>> {
   throw new ApiError(400, "bad-json", "The body must be a JSON object.");
 }
 
-const iso = (time: number) => new Date(time).toISOString();
-
 const present = (a: Appointment) => ({
   id: a.id,
   service: a.service,
   mechanic: a.mechanic,
-  start: iso(a.startsAt),
-  end: iso(a.endsAt),
+  start: a.startsAt.toISOString(),
+  end: a.endsAt.toISOString(),
   status: a.cancelledAt === null ? "booked" : "cancelled",
 });
 
 export default {
   fetch: app.fetch,
-  /** The demo starts clean every night. Deleting an appointment also deletes its blocks. */
+  /** The demo starts clean every night. */
   async scheduled(_controller, env) {
-    await env.DB.prepare("DELETE FROM appointments").run();
+    await withDatabase(env.DB.connectionString, (db) => db.query("DELETE FROM appointments"));
   },
 } satisfies ExportedHandler<Env>;

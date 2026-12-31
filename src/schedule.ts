@@ -3,7 +3,6 @@ import { localDate, localToUtc } from "./time";
 export const ZONE = "America/New_York";
 export const DAYS_AHEAD = 30;
 const DAY = 86_400_000;
-const BLOCK = 15 * 60_000;
 const START_EVERY = 30; // minutes between the start times that are offered
 
 /** Opening and closing time in minutes after midnight, Sunday first. Closed days are null. */
@@ -40,11 +39,4 @@ export function startTimes(date: string, minutes: number, now: number): number[]
 
 export function isStartTime(start: number, minutes: number, now: number): boolean {
   return startTimes(localDate(start, ZONE), minutes, now).includes(start);
-}
-
-/** The numbers of the 15-minute blocks between two instants. */
-export function blocksBetween(start: number, end: number): number[] {
-  const blocks: number[] = [];
-  for (let time = start; time < end; time += BLOCK) blocks.push(time / BLOCK);
-  return blocks;
 }

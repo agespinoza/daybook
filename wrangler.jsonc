@@ -7,12 +7,13 @@
   "routes": [{ "pattern": "daybook.agespinoza.com", "custom_domain": true }],
   // Cloudflare serves the page by itself. Only the API runs code.
   "assets": { "directory": "web", "run_worker_first": ["/api/*"] },
-  "d1_databases": [
+  "compatibility_flags": ["nodejs_compat"], // the PostgreSQL driver needs it
+  // PostgreSQL, through Hyperdrive. The id is a placeholder: this branch is not deployed yet.
+  "hyperdrive": [
     {
       "binding": "DB",
-      "database_name": "daybook",
-      "database_id": "81a22c94-5e43-4131-aec6-a181dd05c8a3",
-      "migrations_dir": "migrations",
+      "id": "00000000000000000000000000000000",
+      "localConnectionString": "postgresql://daybook:local-only@127.0.0.1:5432/daybook",
     },
   ],
   // Per visitor and minute. The page's ten simultaneous requests count too.
