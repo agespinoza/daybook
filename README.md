@@ -124,14 +124,15 @@ milliseconds:
 | See the openings                                   | 3.2            | 8.2                    | 1.7                    |
 | Cancel                                             | 2.6            | 6.8                    | 1.1                    |
 | Openings per second, 20 people                     | 634            | 407                    | 1,297                  |
-| See the openings, with 100,000 old appointments    | 7.6            | 8.0                    | 1.6                    |
-| Openings per second, with 100,000 old appointments | 195            | 409                    | 1,323                  |
+| See the openings, with 100,000 old appointments    | 3.2            | 8.0                    | 1.6                    |
+| Openings per second, with 100,000 old appointments | 626            | 409                    | 1,323                  |
 
 - **The connection costs more than the query.** Opening one took about 2.7 ms, and a simple query 0.3 ms. On Workers,
   each request opens its own. On Node.js, ten are shared.
-- **The D1 version slows down as appointments pile up.** Its query for the openings does not name the mechanic, so it
-  reads the whole table of blocks. That is a mistake in the query, not a limit of D1. The demo hides it, because it
-  deletes everything each night.
+- **Measuring found a mistake in the D1 version.** Its query for the openings did not name the mechanic, so it could not
+  use the primary key and read the whole table of blocks. With 100,000 old appointments it took 7.6 ms, and 195 per
+  second. The fix is [one condition](https://github.com/agespinoza/daybook/commit/b1764b6), and the table shows D1 after
+  it. The demo had hidden the mistake, because it deletes everything each night.
 
 What these numbers do not say: everything ran on one laptop (Apple M5 Pro, 30 December 2026), with Workers simulated by
 `wrangler dev`. There is no network between the API and the database, and no Hyperdrive, which keeps connections open.
